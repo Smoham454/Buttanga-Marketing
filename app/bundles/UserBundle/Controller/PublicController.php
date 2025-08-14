@@ -4,8 +4,10 @@ namespace Mautic\UserBundle\Controller;
 
 use Mautic\CoreBundle\Controller\FormController;
 use Mautic\UserBundle\Entity\User;
+use Mautic\UserBundle\Entity\Role;
 use Mautic\UserBundle\Form\Type\PasswordResetConfirmType;
 use Mautic\UserBundle\Form\Type\PasswordResetType;
+use Mautic\UserBundle\Form\Type\UserInviteRegistrationType;
 use Mautic\UserBundle\Model\UserModel;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\PasswordHasher\Hasher\UserPasswordHasherInterface;
@@ -134,6 +136,59 @@ class PublicController extends FormController
                 'form' => $form->createView(),
             ],
             'contentTemplate' => '@MauticUser/Security/resetconfirm.html.twig',
+            'passthroughVars' => [
+                'route' => $action,
+            ],
+        ]);
+    }
+    public function inviteAction(Request $request, UserPasswordHasherInterface $hasher): mixed
+    {
+        /** @var UserModel $model */
+        $model = $this->getModel('user');
+
+        $token  = $request->get('token');
+        $invite = $model->getInvite($token);
+        if (null === $invite) {
+            $this->addFlashMessage('mautic.user.invite.invalid', [], 'error', 'flashes');
+            return $this->redirectToRoute('login');
+        }
+
+        $user = new User();
+        $user->setEmail($invite->getEmail());
+
+        if ($invite->getRole()) {
+            $user->setRole($invite->getRole());
+        } else {
+            $role = $this->em->getRepository(Role::class)->findOneBy([], ['id' => 'ASC']);
+            if (null !== $role) {
+                $user->setRole($role);
+            }
+        }
+
+        $action = $this->generateUrl('mautic_user_invite_register', ['token' => $token]);
+        $form   = $this->formFactory->create(UserInviteRegistrationType::class, $user, [
+            'action' => $action
+        ]);
+
+        if ('POST' === $request->getMethod()) {
+            if ($isValid = $this->isFormValid($form)) {
+                $encoded = $model->checkNewPassword($user, $hasher, $user->getPlainPassword());
+
+                $user->setPassword($encoded);
+                $user->setEmail($invite->getEmail());
+                $model->saveEntity($user);
+                $model->markInviteUsed($invite);
+                $this->addFlashMessage('mautic.user.invite.account_created', [], 'notice', 'flashes');
+
+                return $this->redirectToRoute('login');
+            }
+        }
+
+        return $this->delegateView([
+            'viewParameters' => [
+                'form' => $form->createView(),
+            ],
+            'contentTemplate' => '@MauticUser/Security/register.html.twig',
             'passthroughVars' => [
                 'route' => $action,
             ],
