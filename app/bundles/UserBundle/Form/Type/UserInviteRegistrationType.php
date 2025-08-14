@@ -6,7 +6,6 @@ namespace Mautic\UserBundle\Form\Type;
 
 use Mautic\CoreBundle\Form\Type\FormButtonsType;
 use Mautic\CoreBundle\Helper\LanguageHelper;
-use Mautic\UserBundle\Entity\User;
 use Symfony\Component\Form\AbstractType;
 use Symfony\Component\Form\Extension\Core\Type\ChoiceType;
 use Symfony\Component\Form\Extension\Core\Type\HiddenType;
@@ -133,8 +132,8 @@ final class UserInviteRegistrationType extends AbstractType
     {
         $resolver->setDefaults(
             [
-                'data_class'         => User::class,
-                'validation_groups'  => ['User', 'SecondPass', 'CheckPassword', 'InviteRegistration'],
+                'data_class'         => null,
+                'validation_groups'  => false,
                 'ignore_formexit'    => true,
                 'allow_extra_fields' => true,
             ]

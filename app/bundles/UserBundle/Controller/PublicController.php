@@ -195,10 +195,30 @@ class PublicController extends FormController
 
             if ($form->isSubmitted() && $form->isValid()) {
                 try {
-                    $encoded = $model->checkNewPassword($user, $hasher, $user->getPlainPassword());
+                    $formData = $form->getData();
 
-                    $user->setPassword($encoded);
+                    // Create user from form data
+                    $user = new User();
+                    $user->setUsername($formData['username']);
+                    $user->setFirstName($formData['firstName']);
+                    $user->setLastName($formData['lastName']);
                     $user->setEmail($invite->getEmail());
+                    $user->setPlainPassword($formData['plainPassword']);
+
+                    if ($invite->getRole()) {
+                        $user->setRole($invite->getRole());
+                    } else {
+                        /** @var RoleModel $roleModel */
+                        $roleModel = $this->getModel('user.role');
+                        $role      = $roleModel->getRepository()->findOneBy([], ['id' => 'ASC']);
+                        if (null !== $role) {
+                            $user->setRole($role);
+                        }
+                    }
+
+                    $encoded = $model->checkNewPassword($user, $hasher, $user->getPlainPassword());
+                    $user->setPassword($encoded);
+
                     $model->saveEntity($user);
                     $model->markInviteUsed($invite);
                     $this->addFlashMessage('mautic.user.invite.account_created', [], 'notice', 'flashes');
