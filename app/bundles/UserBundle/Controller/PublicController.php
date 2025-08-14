@@ -170,7 +170,7 @@ class PublicController extends FormController
         }
 
         $action = $this->generateUrl('mautic_user_invite_register', ['token' => $token]);
-        $form   = $this->formFactory->create(UserInviteRegistrationType::class, $user, [
+        $form   = $this->formFactory->create(UserInviteRegistrationType::class, [], [
             'action' => $action,
         ]);
 
