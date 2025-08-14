@@ -15,12 +15,10 @@ use Symfony\Component\Form\Extension\Core\Type\RepeatedType;
 use Symfony\Component\Form\Extension\Core\Type\TextType;
 use Symfony\Component\Form\FormBuilderInterface;
 use Symfony\Component\OptionsResolver\OptionsResolver;
-use Symfony\Contracts\Translation\TranslatorInterface;
 
 final class UserInviteRegistrationType extends AbstractType
 {
     public function __construct(
-        private TranslatorInterface $translator,
         private LanguageHelper $languageHelper,
     ) {
     }
@@ -147,6 +145,9 @@ final class UserInviteRegistrationType extends AbstractType
         );
     }
 
+    /**
+     * @return array<string, string>
+     */
     private function getSupportedLanguageChoices(): array
     {
         $languages = $this->languageHelper->fetchLanguages(false, false);

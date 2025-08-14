@@ -12,9 +12,9 @@ use Mautic\CoreBundle\Translation\Translator;
 use Mautic\EmailBundle\Helper\MailHelper;
 use Mautic\UserBundle\Entity\Role;
 use Mautic\UserBundle\Entity\User;
+use Mautic\UserBundle\Entity\UserInvite;
 use Mautic\UserBundle\Entity\UserRepository;
 use Mautic\UserBundle\Entity\UserToken;
-use Mautic\UserBundle\Entity\UserInvite;
 use Mautic\UserBundle\Enum\UserTokenAuthorizator;
 use Mautic\UserBundle\Event\UserEvent;
 use Mautic\UserBundle\Form\Type\UserType;
@@ -409,11 +409,11 @@ class UserModel extends FormModel implements GlobalSearchInterface
         $this->em->persist($invite);
         $this->em->flush();
 
-        $link = $this->router->generate('mautic_user_invite_register', ['token' => $token], UrlGeneratorInterface::ABSOLUTE_URL);
+        $link   = $this->router->generate('mautic_user_invite_register', ['token' => $token], UrlGeneratorInterface::ABSOLUTE_URL);
         $mailer = $this->mailHelper->getMailer();
         $mailer->setTo([$email => $email]);
         $mailer->setSubject($this->translator->trans('mautic.user.invite.subject'));
-        $text = $this->translator->trans('mautic.user.invite.email.body', ['%invite_link%' => '<a href="' . $link . '">' . $link . '</a>']);
+        $text = $this->translator->trans('mautic.user.invite.email.body', ['%invite_link%' => '<a href="'.$link.'">'.$link.'</a>']);
         $text = str_replace('\\n', "\n", $text);
         $html = nl2br($text);
         $mailer->setBody($html);
@@ -432,6 +432,7 @@ class UserModel extends FormModel implements GlobalSearchInterface
         if ($invite->getExpiration() < new \DateTime()) {
             return null;
         }
+
         return $invite;
     }
 

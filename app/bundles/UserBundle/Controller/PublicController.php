@@ -4,10 +4,10 @@ namespace Mautic\UserBundle\Controller;
 
 use Mautic\CoreBundle\Controller\FormController;
 use Mautic\UserBundle\Entity\User;
-use Mautic\UserBundle\Entity\Role;
 use Mautic\UserBundle\Form\Type\PasswordResetConfirmType;
 use Mautic\UserBundle\Form\Type\PasswordResetType;
 use Mautic\UserBundle\Form\Type\UserInviteRegistrationType;
+use Mautic\UserBundle\Model\RoleModel;
 use Mautic\UserBundle\Model\UserModel;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\PasswordHasher\Hasher\UserPasswordHasherInterface;
@@ -141,6 +141,7 @@ class PublicController extends FormController
             ],
         ]);
     }
+
     public function inviteAction(Request $request, UserPasswordHasherInterface $hasher): mixed
     {
         /** @var UserModel $model */
@@ -150,6 +151,7 @@ class PublicController extends FormController
         $invite = $model->getInvite($token);
         if (null === $invite) {
             $this->addFlashMessage('mautic.user.invite.invalid', [], 'error', 'flashes');
+
             return $this->redirectToRoute('login');
         }
 
@@ -159,7 +161,9 @@ class PublicController extends FormController
         if ($invite->getRole()) {
             $user->setRole($invite->getRole());
         } else {
-            $role = $this->em->getRepository(Role::class)->findOneBy([], ['id' => 'ASC']);
+            /** @var RoleModel $roleModel */
+            $roleModel = $this->getModel('user.role');
+            $role      = $roleModel->getRepository()->findOneBy([], ['id' => 'ASC']);
             if (null !== $role) {
                 $user->setRole($role);
             }
@@ -167,7 +171,7 @@ class PublicController extends FormController
 
         $action = $this->generateUrl('mautic_user_invite_register', ['token' => $token]);
         $form   = $this->formFactory->create(UserInviteRegistrationType::class, $user, [
-            'action' => $action
+            'action' => $action,
         ]);
 
         if ('POST' === $request->getMethod()) {
