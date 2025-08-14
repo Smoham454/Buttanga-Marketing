@@ -175,16 +175,38 @@ class PublicController extends FormController
         ]);
 
         if ('POST' === $request->getMethod()) {
-            if ($isValid = $this->isFormValid($form)) {
-                $encoded = $model->checkNewPassword($user, $hasher, $user->getPlainPassword());
+            $form->handleRequest($request);
 
-                $user->setPassword($encoded);
-                $user->setEmail($invite->getEmail());
-                $model->saveEntity($user);
-                $model->markInviteUsed($invite);
-                $this->addFlashMessage('mautic.user.invite.account_created', [], 'notice', 'flashes');
+            // Check if user already exists before form validation
+            $existingUser = $model->getRepository()->findOneBy(['email' => $invite->getEmail()]);
+            if ($existingUser) {
+                $this->addFlashMessage('mautic.user.invite.error.email_exists', [], 'error', 'flashes');
 
-                return $this->redirectToRoute('login');
+                return $this->delegateView([
+                    'viewParameters' => [
+                        'form' => $form->createView(),
+                    ],
+                    'contentTemplate' => '@MauticUser/Security/register.html.twig',
+                    'passthroughVars' => [
+                        'route' => $action,
+                    ],
+                ]);
+            }
+
+            if ($form->isSubmitted() && $form->isValid()) {
+                try {
+                    $encoded = $model->checkNewPassword($user, $hasher, $user->getPlainPassword());
+
+                    $user->setPassword($encoded);
+                    $user->setEmail($invite->getEmail());
+                    $model->saveEntity($user);
+                    $model->markInviteUsed($invite);
+                    $this->addFlashMessage('mautic.user.invite.account_created', [], 'notice', 'flashes');
+
+                    return $this->redirectToRoute('login');
+                } catch (\Exception $e) {
+                    $this->addFlashMessage('mautic.user.invite.error.generic', [], 'error', 'flashes');
+                }
             }
         }
 

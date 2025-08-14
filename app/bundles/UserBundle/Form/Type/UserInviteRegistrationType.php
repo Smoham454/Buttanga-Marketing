@@ -9,7 +9,7 @@ use Mautic\CoreBundle\Helper\LanguageHelper;
 use Mautic\UserBundle\Entity\User;
 use Symfony\Component\Form\AbstractType;
 use Symfony\Component\Form\Extension\Core\Type\ChoiceType;
-use Symfony\Component\Form\Extension\Core\Type\EmailType;
+use Symfony\Component\Form\Extension\Core\Type\HiddenType;
 use Symfony\Component\Form\Extension\Core\Type\PasswordType;
 use Symfony\Component\Form\Extension\Core\Type\RepeatedType;
 use Symfony\Component\Form\Extension\Core\Type\TextType;
@@ -64,14 +64,8 @@ final class UserInviteRegistrationType extends AbstractType
 
         $builder->add(
             'email',
-            EmailType::class,
+            HiddenType::class,
             [
-                'label'      => 'mautic.core.type.email',
-                'label_attr' => ['class' => 'control-label'],
-                'attr'       => [
-                    'class'    => 'form-control',
-                    'preaddon' => 'ri-mail-line',
-                ],
                 'required' => true,
             ]
         );
@@ -129,8 +123,9 @@ final class UserInviteRegistrationType extends AbstractType
         );
 
         $builder->add('buttons', FormButtonsType::class, [
-            'save_text'  => 'mautic.user.invite.register',
-            'apply_text' => false,
+            'save_text'   => 'mautic.user.invite.register',
+            'apply_text'  => false,
+            'cancel_text' => false,
         ]);
     }
 
@@ -138,9 +133,10 @@ final class UserInviteRegistrationType extends AbstractType
     {
         $resolver->setDefaults(
             [
-                'data_class'        => User::class,
-                'validation_groups' => ['User', 'SecondPass', 'CheckPassword'],
-                'ignore_formexit'   => true,
+                'data_class'         => User::class,
+                'validation_groups'  => ['User', 'SecondPass', 'CheckPassword', 'InviteRegistration'],
+                'ignore_formexit'    => true,
+                'allow_extra_fields' => true,
             ]
         );
     }
