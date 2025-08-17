@@ -22,6 +22,7 @@ use Symfony\Component\Form\Extension\Core\Type\TextType;
 use Symfony\Component\Form\Extension\Core\Type\UrlType;
 use Symfony\Component\Form\FormBuilderInterface;
 use Symfony\Component\OptionsResolver\OptionsResolver;
+use Symfony\Component\Routing\RouterInterface;
 
 /**
  * @extends AbstractType<Focus>
@@ -30,6 +31,7 @@ class FocusType extends AbstractType
 {
     public function __construct(
         private CorePermissions $security,
+        private RouterInterface $router,
     ) {
     }
 
@@ -123,6 +125,13 @@ class FocusType extends AbstractType
             ]
         );
 
+        $websiteValue = $options['data']->getWebsite();
+        if (empty($websiteValue)) {
+            $websiteValue = $this->router->generate('mautic_focus_index',
+                ['page' => 1],
+                \Symfony\Component\Routing\Generator\UrlGeneratorInterface::ABSOLUTE_URL
+            );
+        }
         $builder->add(
             'website',
             UrlType::class,
@@ -134,6 +143,7 @@ class FocusType extends AbstractType
                     'tooltip' => 'mautic.focus.form.website.tooltip',
                 ],
                 'required' => false,
+                'data'     => $websiteValue,
             ]
         );
 
