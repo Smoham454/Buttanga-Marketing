@@ -172,7 +172,7 @@
                     <td class="visible-md visible-lg">
                         {{ include('@MauticCore/Modules/category--expanded.html.twig', {'category': item.getCategory()}) }}
                     </td>
-                        {{- include('@MauticSms/Sms/list_stats.html.twig', { 'item' : item }) -}}
+                        {{- include('@MauticSms/Sms/list_stats.html.twig', { 'item' : item, 'availableStats' : availableStats }) -}}
                     <td class="visible-md visible-lg">{{ item.getId() }}</td>
                 </tr>
             {% endfor %}
