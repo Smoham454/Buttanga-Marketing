@@ -282,6 +282,11 @@ class PublicController extends AbstractFormController
                 if (!empty($analytics)) {
                     $content = str_replace('</head>', $analytics."\n</head>", $content);
                 }
+
+                $footerAnalytics = $analyticsHelper->getFooterCode();
+                if (!empty($footerAnalytics)) {
+                    $content = str_replace('</body>', $footerAnalytics."\n</body>", $content);
+                }
                 if ($entity->getNoIndex()) {
                     $content = str_replace('</head>', "<meta name=\"robots\" content=\"noindex\">\n</head>", $content);
                 }
@@ -391,6 +396,11 @@ class PublicController extends AbstractFormController
             $content = $response->getContent();
         } else {
             $content = str_replace('</head>', $analytics."\n</head>", $content);
+
+            $footerAnalytics = $analyticsHelper->getFooterCode();
+            if (!empty($footerAnalytics)) {
+                $content = str_replace('</body>', $footerAnalytics."\n</body>", $content);
+            }
         }
 
         if ($this->dispatcher->hasListeners(PageEvents::PAGE_ON_DISPLAY)) {
