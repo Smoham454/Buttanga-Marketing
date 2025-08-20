@@ -135,7 +135,9 @@ abstract class ModeratedCommand extends Command
         }
 
         // Attempt to keep things tidy
-        @unlink($this->lockFile);
+        if ($this->lockFile && file_exists($this->lockFile)) {
+            unlink($this->lockFile);
+        }
     }
 
     private function checkStatus(): bool
