@@ -20,6 +20,7 @@ use Mautic\LeadBundle\DataObject\LeadManipulator;
 use Mautic\LeadBundle\Entity\CompanyLeadRepository;
 use Mautic\LeadBundle\Entity\Lead;
 use Mautic\LeadBundle\Entity\LeadEventLog;
+use Mautic\LeadBundle\Entity\LeadField;
 use Mautic\LeadBundle\Entity\LeadRepository;
 use Mautic\LeadBundle\Entity\StagesChangeLog;
 use Mautic\LeadBundle\Entity\StagesChangeLogRepository;
@@ -502,6 +503,11 @@ class LeadModelTest extends \PHPUnit\Framework\TestCase
             ->onlyMethods(['saveEntity', 'checkForDuplicateContact', 'modifyTags'])
             ->getMock();
 
+        $reflection         = new \ReflectionClass($mockLeadModel);
+        $reflectionProperty = $reflection->getProperty('leadFieldModel');
+        $reflectionProperty->setAccessible(true);
+        $reflectionProperty->setValue($mockLeadModel, $this->fieldModelMock);
+
         $mockLeadModel->setUserHelper($mockUserModel);
         $this->setSecurity($mockLeadModel);
 
@@ -539,6 +545,11 @@ class LeadModelTest extends \PHPUnit\Framework\TestCase
             ->disableOriginalConstructor()
             ->onlyMethods(['saveEntity', 'getEntity'])
             ->getMock();
+
+        $reflection         = new \ReflectionClass($mockLeadModel);
+        $reflectionProperty = $reflection->getProperty('leadFieldModel');
+        $reflectionProperty->setAccessible(true);
+        $reflectionProperty->setValue($mockLeadModel, $this->fieldModelMock);
 
         $mockLeadModel->setUserHelper($mockUserModel);
         $this->setSecurity($mockLeadModel);
@@ -692,6 +703,42 @@ class LeadModelTest extends \PHPUnit\Framework\TestCase
 
         $this->leadModel->saveEntity($contact);
         $this->leadModel->saveEntity($contact);
+    }
+
+    public function testImportHtmlFields(): void
+    {
+        $this->mockGetLeadRepository();
+
+        $fieldEntity = new LeadField();
+        $fieldEntity->setAlias('custom_html_field');
+        $fieldEntity->setLabel('Custom HTML Field');
+        $fieldEntity->setType('html');
+        $fieldEntity->setGroup('core');
+        $fieldEntity->setObject('lead');
+
+        $fields = ['custom_html_field' => 'custom_html_field'];
+        $data   = ['custom_html_field' => '<html><head></head><body>Test</body></html>'];
+
+        $this->userHelperMock->method('getUser')
+            ->willReturn(new User());
+
+        $this->fieldModelMock->method('getFieldList')
+            ->willReturn([$fields]);
+
+        $this->fieldModelMock->expects($this->atLeastOnce())
+            ->method('getEntities')
+            ->willReturn($this->getFieldPaginatorFake());
+
+        $this->fieldModelMock->expects($this->once())
+            ->method('getEntityByAlias')
+            ->with('custom_html_field')
+            ->willReturn($fieldEntity);
+
+        $this->companyModelMock->expects($this->once())
+            ->method('extractCompanyDataFromImport')
+            ->willReturn([[], []]);
+
+        $this->leadModel->import($fields, $data);
     }
 
     /**
