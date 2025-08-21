@@ -7,9 +7,12 @@ use Mautic\CampaignBundle\Entity\CampaignRepository;
 use Mautic\CampaignBundle\Entity\EventRepository;
 use Mautic\CampaignBundle\Entity\LeadEventLogRepository;
 use Mautic\CampaignBundle\Event\CampaignEvent;
+use Mautic\CampaignBundle\Event\EventPreview;
 use Mautic\CampaignBundle\Event\ExecutedEvent;
 use Mautic\CampaignBundle\Event\FailedEvent;
 use Mautic\CampaignBundle\Executioner\Helper\NotificationHelper;
+use Mautic\CoreBundle\Helper\DateTimeHelper;
+use Mautic\CoreBundle\Twig\Helper\DateHelper;
 use Symfony\Component\EventDispatcher\EventSubscriberInterface;
 
 class CampaignEventSubscriber implements EventSubscriberInterface
@@ -18,7 +21,7 @@ class CampaignEventSubscriber implements EventSubscriberInterface
 
     private float $disableCampaignThreshold = 0.35;
 
-    public function __construct(private EventRepository $eventRepository, private NotificationHelper $notificationHelper, private CampaignRepository $campaignRepository, private LeadEventLogRepository $leadEventLogRepository)
+    public function __construct(private EventRepository $eventRepository, private NotificationHelper $notificationHelper, private CampaignRepository $campaignRepository, private LeadEventLogRepository $leadEventLogRepository, private DateHelper $dateHelper)
     {
     }
 
@@ -30,9 +33,10 @@ class CampaignEventSubscriber implements EventSubscriberInterface
     public static function getSubscribedEvents(): array
     {
         return [
-            CampaignEvents::CAMPAIGN_PRE_SAVE => ['onCampaignPreSave', 0],
-            CampaignEvents::ON_EVENT_FAILED   => ['onEventFailed', 0],
-            CampaignEvents::ON_EVENT_EXECUTED => ['onEventExecuted', 0],
+            CampaignEvents::CAMPAIGN_PRE_SAVE        => ['onCampaignPreSave', 0],
+            CampaignEvents::ON_EVENT_FAILED          => ['onEventFailed', 0],
+            CampaignEvents::ON_EVENT_EXECUTED        => ['onEventExecuted', 0],
+            EventPreview::class                      => ['onEventPreviewRequest', 0],
         ];
     }
 
@@ -114,5 +118,37 @@ class CampaignEventSubscriber implements EventSubscriberInterface
         }
         // Decrease if last failed and over the LOOPS_TO_FAIL
         $this->eventRepository->decreaseFailedCount($executedEvent);
+    }
+
+    public function onEventPreviewRequest(EventPreview $eventPreview): void
+    {
+        $logStats = $this->leadEventLogRepository->getEventLogStats($eventPreview->event->getId());
+
+        if ($logStats->firstExecutionDate && $logStats->lastExecutionDate) {
+            $firstExecutionDate = new DateTimeHelper($logStats->firstExecutionDate);
+            $lastExecutionDate  = new DateTimeHelper($logStats->lastExecutionDate);
+
+            $eventPreview->addEventStat(
+                key: 'first_execution_date',
+                value: $this->dateHelper->toText($firstExecutionDate->toLocalString()),
+                tooltip: $firstExecutionDate->toLocalString()
+            );
+            $eventPreview->addEventStat(
+                key: 'last_execution_date',
+                value: $this->dateHelper->toText($lastExecutionDate->toLocalString()),
+                tooltip: $lastExecutionDate->toLocalString()
+            );
+        }
+        $eventPreview->addEventStat('total_executions', $logStats->totalExecutions);
+        if ($eventPreview->isCampaignRestartAllowed()) {
+            $eventPreview->addEventStat('unique_executions', $logStats->uniqueExecutions);
+            $eventPreview->addEventStat('max_rotations', $logStats->maxRotations);
+        }
+        $eventPreview->addEventStat('pending_executions', $logStats->pendingExecutions);
+
+        if (in_array($eventPreview->event->getEventType(), ['condition', 'decision'])) {
+            $eventPreview->addEventStat('negative_path_count', $logStats->negativePathCount);
+            $eventPreview->addEventStat('positive_path_count', $logStats->positivePathCount);
+        }
     }
 }
