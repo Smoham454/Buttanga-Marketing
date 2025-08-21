@@ -5,14 +5,17 @@ namespace Mautic\StageBundle\Controller;
 use Mautic\CoreBundle\Controller\AbstractFormController;
 use Mautic\CoreBundle\Factory\PageHelperFactoryInterface;
 use Mautic\StageBundle\Entity\Stage;
+use Mautic\StageBundle\Form\Type\StageMergeType;
 use Mautic\StageBundle\Model\StageModel;
 use Symfony\Component\Form\FormFactoryInterface;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 
-class StageController extends AbstractFormController
+final class StageController extends AbstractFormController
 {
+    private const PERMISSION_EDIT = 'stage:stages:edit';
+
     /**
      * @param int $page
      *
@@ -25,7 +28,7 @@ class StageController extends AbstractFormController
             [
                 'stage:stages:view',
                 'stage:stages:create',
-                'stage:stages:edit',
+                self::PERMISSION_EDIT,
                 'stage:stages:delete',
                 'stage:stages:publish',
             ],
@@ -273,7 +276,7 @@ class StageController extends AbstractFormController
                     ]
                 )
             );
-        } elseif (!$this->security->isGranted('stage:stages:edit')) {
+        } elseif (!$this->security->isGranted(self::PERMISSION_EDIT)) {
             return $this->accessDenied();
         } elseif ($model->isLocked($entity)) {
             // deny access if the entity is locked
@@ -398,6 +401,97 @@ class StageController extends AbstractFormController
         }
 
         return $this->newAction($request, $formFactory, $entity);
+    }
+
+    /**
+     * Stage merge function.
+     *
+     * @param int $objectId
+     *
+     * @return array<string, mixed>|JsonResponse|\Symfony\Component\HttpFoundation\RedirectResponse|Response
+     */
+    public function mergeAction(Request $request, FormFactoryInterface $formFactory, $objectId)
+    {
+        $model = $this->getModel('stage');
+        \assert($model instanceof StageModel);
+        $secondaryStage = $model->getEntity($objectId);
+        $page           = $request->getSession()->get('mautic.stage.page', 1);
+
+        $returnUrl      = $this->generateUrl('mautic_stage_index', ['page' => $page]);
+        $postActionVars = [
+            'returnUrl'       => $returnUrl,
+            'viewParameters'  => ['page' => $page],
+            'contentTemplate' => 'Mautic\\StageBundle\\Controller\\StageController::indexAction',
+            'passthroughVars' => [
+                'activeLink'    => '#mautic_stage_index',
+                'mauticContent' => 'stage',
+            ],
+        ];
+
+        if (null === $secondaryStage) {
+            return $this->postActionRedirect(
+                array_merge(
+                    $postActionVars,
+                    [
+                        'flashes' => [
+                            [
+                                'type'    => 'error',
+                                'msg'     => 'mautic.stage.error.notfound',
+                                'msgVars' => ['%id%' => $objectId],
+                            ],
+                        ],
+                    ]
+                )
+            );
+        } elseif (!$this->security->isGranted(self::PERMISSION_EDIT)) {
+            return $this->accessDenied();
+        }
+
+        $stages       = $model->getRepository()->getStages(false, (string) $secondaryStage->getId());
+
+        $stageChoices = [];
+        foreach ($stages as $stage) {
+            $stageChoices[$stage['name']] = $stage['id'];
+        }
+
+        $action = $this->generateUrl('mautic_stage_action', ['objectAction' => 'merge', 'objectId' => $secondaryStage->getId()]);
+
+        $form = $formFactory->create(
+            StageMergeType::class,
+            [],
+            [
+                'stages' => $stageChoices,
+                'action' => $action,
+            ]
+        );
+
+        if (Request::METHOD_POST === $request->getMethod()) {
+            return $this->handleMergeFormSubmission($request, $form, $model, $secondaryStage, $postActionVars, $page);
+        }
+
+        $tmpl = $request->get('tmpl', 'index');
+
+        return $this->delegateView(
+            [
+                'viewParameters' => [
+                    'tmpl'         => $tmpl,
+                    'action'       => $action,
+                    'form'         => $form->createView(),
+                    'currentRoute' => $this->generateUrl(
+                        'mautic_stage_action',
+                        [
+                            'objectAction' => 'merge',
+                            'objectId'     => $secondaryStage->getId(),
+                        ]
+                    ),
+                ],
+                'contentTemplate' => '@MauticStage/Stage/merge.html.twig',
+                'passthroughVars' => [
+                    'route'  => false,
+                    'target' => ('update' == $tmpl) ? '.stage-merge-options' : null,
+                ],
+            ]
+        );
     }
 
     /**
@@ -528,6 +622,109 @@ class StageController extends AbstractFormController
                     'flashes' => $flashes,
                 ]
             )
+        );
+    }
+
+    /**
+     * Handle merge form submission to reduce cognitive complexity.
+     *
+     * @param array<string, mixed> $postActionVars
+     */
+    private function handleMergeFormSubmission(Request $request, \Symfony\Component\Form\FormInterface $form, StageModel $model, Stage $secondaryStage, array $postActionVars, int $page): Response
+    {
+        if ($this->isFormCancelled($form)) {
+            return $this->postActionRedirect(
+                array_merge(
+                    $postActionVars,
+                    [
+                        'passthroughVars' => [
+                            'closeModal'    => 1,
+                            'activeLink'    => '#mautic_stage_index',
+                            'mauticContent' => 'stage',
+                        ],
+                    ]
+                )
+            );
+        }
+
+        if (!$this->isFormValid($form)) {
+            return $this->delegateView([
+                'viewParameters' => [
+                    'tmpl'         => $request->get('tmpl', 'index'),
+                    'action'       => $this->generateUrl('mautic_stage_action', ['objectAction' => 'merge', 'objectId' => $secondaryStage->getId()]),
+                    'form'         => $form->createView(),
+                    'currentRoute' => $this->generateUrl(
+                        'mautic_stage_action',
+                        [
+                            'objectAction' => 'merge',
+                            'objectId'     => $secondaryStage->getId(),
+                        ]
+                    ),
+                ],
+                'contentTemplate' => '@MauticStage/Stage/merge.html.twig',
+                'passthroughVars' => [
+                    'route'  => false,
+                    'target' => ('update' == $request->get('tmpl', 'index')) ? '.stage-merge-options' : null,
+                ],
+            ]);
+        }
+
+        $data         = $form->getData();
+        $primaryId    = $data['stage_to_merge'];
+        $primaryStage = $model->getEntity($primaryId);
+
+        if (null === $primaryStage) {
+            return $this->postActionRedirect(
+                array_merge(
+                    $postActionVars,
+                    [
+                        'flashes' => [
+                            [
+                                'type'    => 'error',
+                                'msg'     => 'mautic.stage.error.notfound',
+                                'msgVars' => ['%id%' => $primaryId],
+                            ],
+                        ],
+                    ]
+                )
+            );
+        }
+
+        if ($model->isLocked($secondaryStage)) {
+            return $this->isLocked($postActionVars, $secondaryStage, 'stage');
+        }
+
+        if ($model->isLocked($primaryStage)) {
+            return $this->isLocked($postActionVars, $primaryStage, 'stage');
+        }
+
+        $model->stageMerge($primaryStage, $secondaryStage);
+
+        $flashes = [
+            [
+                'type'    => 'notice',
+                'msg'     => 'mautic.stage.notice.merged',
+                'msgVars' => [
+                    '%name%' => $secondaryStage->getName(),
+                    '%into%' => $primaryStage->getName(),
+                ],
+            ],
+        ];
+
+        $viewParameters = ['page' => $page];
+
+        return $this->postActionRedirect(
+            [
+                'returnUrl'       => $this->generateUrl('mautic_stage_index', $viewParameters),
+                'viewParameters'  => $viewParameters,
+                'contentTemplate' => 'Mautic\\StageBundle\\Controller\\StageController::indexAction',
+                'passthroughVars' => [
+                    'closeModal'    => 1,
+                    'activeLink'    => '#mautic_stage_index',
+                    'mauticContent' => 'stage',
+                ],
+                'flashes' => $flashes,
+            ]
         );
     }
 }

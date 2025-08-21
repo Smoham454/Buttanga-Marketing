@@ -7,7 +7,7 @@ use Mautic\CoreBundle\Entity\CommonRepository;
 /**
  * @extends CommonRepository<Stage>
  */
-class StageRepository extends CommonRepository
+final class StageRepository extends CommonRepository
 {
     public function getEntities(array $args = [])
     {
@@ -99,22 +99,15 @@ class StageRepository extends CommonRepository
     /**
      * Get a list of lists.
      *
-     * @param bool   $user
-     * @param string $id
+     * @param bool|object $user
+     * @param string      $id
      *
-     * @return array
+     * @return array<int, array<string, mixed>>
      */
-    public function getStages($user = false, $id = '')
+    public function getStages($user = false, $id = ''): array
     {
-        static $stages = [];
-
         if (is_object($user)) {
             $user = $user->getId();
-        }
-
-        $key = (int) $user.$id;
-        if (isset($stages[$key])) {
-            return $stages[$key];
         }
 
         $q = $this->_em->createQueryBuilder()
@@ -137,11 +130,7 @@ class StageRepository extends CommonRepository
 
         $q->orderBy('s.name');
 
-        $results = $q->getQuery()->getArrayResult();
-
-        $stages[$key] = $results;
-
-        return $results;
+        return $q->getQuery()->getArrayResult();
     }
 
     /**
