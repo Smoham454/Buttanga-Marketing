@@ -495,9 +495,25 @@ class CommonApiController extends FetchCommonApiController
             unset($submitParams['category']);
         }
 
+        // if the entity has isPublished property then saving the previous published status
+        $publishedStatus = null;
+        if (property_exists($entity, 'isPublished')) {
+            $publishedStatus = $entity->getIsPublished();
+        }
+
         $this->prepareParametersFromRequest($form, $submitParams, $entity, $this->dataInputMasks);
 
         $form->submit($submitParams, 'PATCH' !== $method);
+
+        // continuing only in edit action and if the entity has isPublished property
+        if ('edit' === $action && null !== $publishedStatus) {
+            // if the entity has isPublished property in parameters then using that else using original
+            if (isset($parameters['isPublished'])) {
+                $publishedStatus = $parameters['isPublished'];
+            } else {
+                $entity->setIsPublished($publishedStatus);
+            }
+        }
 
         if ($form->isSubmitted() && $form->isValid()) {
             $this->setCategory($entity, $categoryId);
