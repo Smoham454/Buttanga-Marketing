@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace MauticPlugin\MauticTagManagerBundle\Controller;
 
 use Doctrine\DBAL\Exception\ForeignKeyConstraintViolationException;
@@ -8,6 +10,7 @@ use Doctrine\ORM\Tools\Pagination\Paginator;
 use Mautic\CoreBundle\Controller\FormController;
 use Mautic\LeadBundle\Entity\Tag;
 use Mautic\LeadBundle\Model\TagModel;
+use MauticPlugin\MauticTagManagerBundle\Model\TagModel as TagManagerModel;
 use MauticPlugin\MauticTagManagerBundle\Stats\TagDependencies;
 use Symfony\Component\Form\FormInterface;
 use Symfony\Component\Form\SubmitButton;
@@ -19,6 +22,11 @@ use Symfony\Component\Security\Core\Exception\AccessDeniedException;
 
 class TagController extends FormController
 {
+    private const PERMISSION_VIEW   = 'tagManager:tagManager:view';
+    private const PERMISSION_EDIT   = 'tagManager:tagManager:edit';
+    private const PERMISSION_DELETE = 'tagManager:tagManager:delete';
+    private const PERMISSION_CREATE = 'tagManager:tagManager:create';
+
     /**
      * Generate's default list view.
      *
@@ -31,18 +39,18 @@ class TagController extends FormController
         // Use overwritten tag model so overwritten repository can be fetched,
         // we need it to define table alias so we can define sort order.
         $model = $this->getModel('tagmanager.tag');
-        \assert($model instanceof \MauticPlugin\MauticTagManagerBundle\Model\TagModel);
+        \assert($model instanceof TagManagerModel);
         $session = $request->getSession();
 
         // set some permissions
         $permissions = $this->security->isGranted([
-            'tagManager:tagManager:view',
-            'tagManager:tagManager:edit',
-            'tagManager:tagManager:create',
-            'tagManager:tagManager:delete',
+            self::PERMISSION_VIEW,
+            self::PERMISSION_EDIT,
+            self::PERMISSION_CREATE,
+            self::PERMISSION_DELETE,
         ], 'RETURN_ARRAY');
 
-        if (!$permissions['tagManager:tagManager:view']) {
+        if (!$permissions[self::PERMISSION_VIEW]) {
             return $this->accessDenied();
         }
 
@@ -151,14 +159,14 @@ class TagController extends FormController
      */
     public function newAction(Request $request, TagDependencies $tagDependencies)
     {
-        if (!$this->security->isGranted('tagManager:tagManager:create')) {
+        if (!$this->security->isGranted(self::PERMISSION_CREATE)) {
             return $this->accessDenied();
         }
 
         // retrieve the entity
         $tag   = new \MauticPlugin\MauticTagManagerBundle\Entity\Tag();
         $model = $this->getModel('tagmanager.tag');
-        \assert($model instanceof \MauticPlugin\MauticTagManagerBundle\Model\TagModel);
+        \assert($model instanceof TagManagerModel);
         // set the page we came from
         $page = $request->getSession()->get('mautic.tagmanager.page', 1);
         // set the return URL for post actions
@@ -234,15 +242,10 @@ class TagController extends FormController
 
     /**
      * Generate's edit form and processes post data.
-     *
-     * @param int  $objectId
-     * @param bool $ignorePost
-     *
-     * @return Response
      */
-    public function editAction(Request $request, TagDependencies $tagDependencies, $objectId, $ignorePost = false)
+    public function editAction(Request $request, TagDependencies $tagDependencies, int $objectId, bool $ignorePost = false): Response
     {
-        if (!$this->security->isGranted('tagManager:tagManager:edit')) {
+        if (!$this->security->isGranted(self::PERMISSION_EDIT)) {
             return $this->accessDenied();
         }
 
@@ -278,13 +281,11 @@ class TagController extends FormController
 
     /**
      * Create modifying response for tags - edit.
-     *
-     * @param string $action
-     * @param bool   $ignorePost
-     *
-     * @return Response
      */
-    private function createTagModifyResponse(Request $request, Tag $tag, TagDependencies $tagDependencies, array $postActionVars, $action, $ignorePost)
+    /**
+     * @param array<string, mixed> $postActionVars
+     */
+    private function createTagModifyResponse(Request $request, Tag $tag, TagDependencies $tagDependencies, array $postActionVars, string $action, bool $ignorePost): Response
     {
         /** @var TagModel $tagModel */
         $tagModel = $this->getModel('tagmanager.tag');
@@ -402,10 +403,11 @@ class TagController extends FormController
 
     /**
      * Get variables for POST action.
-     *
-     * @param int|null $objectId
      */
-    private function getPostActionVars(Request $request, $objectId = null): array
+    /**
+     * @return array<string, mixed>
+     */
+    private function getPostActionVars(Request $request, ?int $objectId = null): array
     {
         // set the return URL
         if ($objectId) {
@@ -433,10 +435,8 @@ class TagController extends FormController
 
     /**
      * Loads a specific form into the detailed panel.
-     *
-     * @return JsonResponse|Response
      */
-    public function viewAction(Request $request, TagDependencies $tagDependencies, $objectId)
+    public function viewAction(Request $request, TagDependencies $tagDependencies, int $objectId): Response
     {
         /** @var TagModel $model */
         $model    = $this->getModel('lead.tag');
@@ -466,7 +466,7 @@ class TagController extends FormController
                     ],
                 ],
             ]);
-        } elseif (!$this->security->isGranted('tagManager:tagManager:view')) {
+        } elseif (!$this->security->isGranted(self::PERMISSION_VIEW)) {
             return $this->accessDenied();
         }
 
@@ -481,6 +481,232 @@ class TagController extends FormController
             'passthroughVars' => [
                 'activeLink'    => '#mautic_tagmanager_index',
                 'mauticContent' => 'tagmanager',
+            ],
+        ]);
+    }
+
+    /**
+     * Merge two tags together.
+     */
+    public function mergeAction(Request $request, int $objectId): Response
+    {
+        $permissions = $this->getMergePermissions();
+
+        if (!$permissions[self::PERMISSION_VIEW]) {
+            return $this->accessDenied();
+        }
+
+        /** @var TagModel $model */
+        $model        = $this->getModel('lead.tag');
+        $secondaryTag = $model->getEntity($objectId);
+
+        if (null === $secondaryTag) {
+            return $this->handleTagNotFound($objectId);
+        }
+
+        $postActionVars = $this->getMergePostActionVars($request);
+        $action         = $this->generateUrl('mautic_tagmanager_action', [
+            'objectAction' => 'merge',
+            'objectId'     => $secondaryTag->getId(),
+        ]);
+
+        $form = $this->createMergeForm($action, $secondaryTag->getId());
+
+        if ('POST' === $request->getMethod()) {
+            return $this->handleMergePostRequest($form, $secondaryTag, $permissions, $postActionVars);
+        }
+
+        return $this->renderMergeForm($request, $action, $form, $secondaryTag);
+    }
+
+    /**
+     * @return array<string, bool>
+     */
+    private function getMergePermissions(): array
+    {
+        return $this->security->isGranted(
+            [
+                self::PERMISSION_VIEW,
+                self::PERMISSION_EDIT,
+                self::PERMISSION_DELETE,
+            ],
+            'RETURN_ARRAY'
+        );
+    }
+
+    private function handleTagNotFound(int $objectId): Response
+    {
+        $postActionVars = $this->getMergePostActionVars($this->getCurrentRequest());
+
+        return $this->postActionRedirect(
+            array_merge(
+                $postActionVars,
+                [
+                    'flashes' => [
+                        [
+                            'type'    => 'error',
+                            'msg'     => 'mautic.tagmanager.tag.error.notfound',
+                            'msgVars' => ['%id%' => $objectId],
+                        ],
+                    ],
+                ]
+            )
+        );
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function getMergePostActionVars(Request $request): array
+    {
+        $page      = $request->getSession()->get('mautic.tagmanager.page', 1);
+        $returnUrl = $this->generateUrl('mautic_tagmanager_index', ['page' => $page]);
+
+        return [
+            'returnUrl'       => $returnUrl,
+            'viewParameters'  => ['page' => $page],
+            'contentTemplate' => 'MauticPlugin\\MauticTagManagerBundle\\Controller\\TagController::indexAction',
+            'passthroughVars' => [
+                'activeLink'    => '#mautic_tagmanager_index',
+                'mauticContent' => 'tagmanager',
+            ],
+        ];
+    }
+
+    private function createMergeForm(string $action, int $excludeId): FormInterface
+    {
+        return $this->formFactory->create(
+            \MauticPlugin\MauticTagManagerBundle\Form\Type\TagMergeType::class,
+            [],
+            [
+                'action'      => $action,
+                'exclude_ids' => [$excludeId],
+            ]
+        );
+    }
+
+    /**
+     * @param array<string, bool>  $permissions
+     * @param array<string, mixed> $postActionVars
+     */
+    private function handleMergePostRequest(FormInterface $form, Tag $secondaryTag, array $permissions, array $postActionVars): Response
+    {
+        if ($this->isFormCancelled($form)) {
+            return $this->handleFormCancellation($secondaryTag);
+        }
+
+        if (!$this->isFormValid($form)) {
+            return $this->handleFormCancellation($secondaryTag);
+        }
+
+        $data = $form->getData();
+        /** @var Tag|null $primaryTag */
+        $primaryTag = $data['tag_to_merge'];
+
+        if (null === $primaryTag) {
+            return $this->handlePrimaryTagNotFound($postActionVars);
+        }
+
+        if (!$permissions[self::PERMISSION_EDIT] || !$permissions[self::PERMISSION_DELETE]) {
+            return $this->accessDenied();
+        }
+
+        return $this->performTagMerge($primaryTag, $secondaryTag);
+    }
+
+    private function handleFormCancellation(Tag $secondaryTag): Response
+    {
+        $viewParameters = [
+            'objectId'     => $secondaryTag->getId(),
+            'objectAction' => 'view',
+        ];
+
+        return $this->postActionRedirect([
+            'returnUrl'       => $this->generateUrl('mautic_tagmanager_action', $viewParameters),
+            'viewParameters'  => $viewParameters,
+            'contentTemplate' => 'MauticPlugin\\MauticTagManagerBundle\\Controller\\TagController::viewAction',
+            'passthroughVars' => [
+                'closeModal' => 1,
+            ],
+            'flashes' => [],
+        ]);
+    }
+
+    /**
+     * @param array<string, mixed> $postActionVars
+     */
+    private function handlePrimaryTagNotFound(array $postActionVars): Response
+    {
+        return $this->postActionRedirect(
+            array_merge(
+                $postActionVars,
+                [
+                    'flashes' => [
+                        [
+                            'type'    => 'error',
+                            'msg'     => 'mautic.tagmanager.tag.error.notfound',
+                            'msgVars' => ['%id%' => 'unknown'],
+                        ],
+                    ],
+                ]
+            )
+        );
+    }
+
+    private function performTagMerge(Tag $primaryTag, Tag $secondaryTag): Response
+    {
+        /** @var TagModel $model */
+        $model = $this->getModel('lead.tag');
+        $model->tagMerge($primaryTag, $secondaryTag);
+
+        $viewParameters = [
+            'objectId'     => $primaryTag->getId(),
+            'objectAction' => 'view',
+        ];
+
+        $flashes = [
+            [
+                'type'    => 'notice',
+                'msg'     => 'mautic.tagmanager.tag.notice.merge_success',
+                'msgVars' => [
+                    '%primary%'   => $primaryTag->getTag(),
+                    '%secondary%' => $secondaryTag->getTag(),
+                ],
+            ],
+        ];
+
+        return $this->postActionRedirect([
+            'returnUrl'       => $this->generateUrl('mautic_tagmanager_action', $viewParameters),
+            'viewParameters'  => $viewParameters,
+            'contentTemplate' => 'MauticPlugin\\MauticTagManagerBundle\\Controller\\TagController::viewAction',
+            'passthroughVars' => [
+                'closeModal' => 1,
+            ],
+            'flashes' => $flashes,
+        ]);
+    }
+
+    private function renderMergeForm(Request $request, string $action, FormInterface $form, Tag $secondaryTag): Response
+    {
+        $tmpl = $request->get('tmpl', 'index');
+
+        return $this->delegateView([
+            'viewParameters' => [
+                'tmpl'         => $tmpl,
+                'action'       => $action,
+                'form'         => $form->createView(),
+                'currentRoute' => $this->generateUrl(
+                    'mautic_tagmanager_action',
+                    [
+                        'objectAction' => 'merge',
+                        'objectId'     => $secondaryTag->getId(),
+                    ]
+                ),
+            ],
+            'contentTemplate' => '@MauticTagManager/Tag/merge.html.twig',
+            'passthroughVars' => [
+                'route'  => false,
+                'target' => ('update' == $tmpl) ? '.tag-merge-options' : null,
             ],
         ]);
     }
@@ -512,7 +738,7 @@ class TagController extends FormController
             /** @var TagModel $model */
             $model         = $this->getModel('lead.tag');
             $overrideModel = $this->getModel('tagmanager.tag');
-            \assert($overrideModel instanceof \MauticPlugin\MauticTagManagerBundle\Model\TagModel);
+            \assert($overrideModel instanceof TagManagerModel);
             $tag = $model->getEntity($objectId);
 
             if (null === $tag) {
@@ -521,7 +747,7 @@ class TagController extends FormController
                     'msg'     => 'mautic.tagmanager.tag.error.notfound',
                     'msgVars' => ['%id%' => $objectId],
                 ];
-            } elseif (!$this->security->isGranted('tagManager:tagManager:delete')) {
+            } elseif (!$this->security->isGranted(self::PERMISSION_DELETE)) {
                 return $this->accessDenied();
             }
 
@@ -590,7 +816,7 @@ class TagController extends FormController
                         'msg'     => 'mautic.tagmanager.tag.error.notfound',
                         'msgVars' => ['%id%' => $objectId],
                     ];
-                } elseif (!$this->security->isGranted('tagManager:tagManager:delete')) {
+                } elseif (!$this->security->isGranted(self::PERMISSION_DELETE)) {
                     $flashes[] = $this->accessDenied(true);
                 } else {
                     $deleteIds[] = $objectId;
