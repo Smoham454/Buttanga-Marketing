@@ -1,0 +1,19 @@
+{
+  "name": "autonomous-marketing-agents",
+  "version": "0.1.0",
+  "description": "Proof-of-concept autonomous SEO and Ads agents",
+  "main": "index.js",
+  "type": "module",
+  "scripts": {
+    "start": "node index.js",
+    "test": "DRY_RUN=true node index.js"
+  },
+  "dependencies": {
+    "amqplib": "^0.10.3",
+    "dotenv": "^16.3.1",
+    "mongodb": "^5.7.0",
+    "node-cron": "^3.0.2",
+    "node-fetch": "^2.6.9",
+    "winston": "^3.10.0"
+  }
+}

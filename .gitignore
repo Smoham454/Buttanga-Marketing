@@ -144,3 +144,8 @@ tests/**/*.sql
 !/themes/blank-big.png
 
 /translations
+
+# Node marketing agents
+/marketing-agents/node_modules
+/marketing-agents/.env
+!/marketing-agents/.env.example
